@@ -1,3 +1,5 @@
+mod android_surface;
+
 use jni::objects::JObject;
 use jni::sys::jint;
 use jni::JNIEnv;
@@ -18,12 +20,11 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
 
     match window {
         Some(window) => {
-            println!("[SURFACE] NativeWindow CREATED");
-            println!("[SURFACE] Pointer: {:?}", window.ptr());
-            drop(window);
+            android_surface::set_surface(window);
+            println!("[ENGINE] Surface connected to Rust");
         }
         None => {
-            println!("[SURFACE ERROR] Cannot obtain NativeWindow");
+            println!("[ENGINE ERROR] NativeWindow unavailable");
         }
     }
 }
@@ -35,7 +36,19 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
     width: jint,
     height: jint,
 ) {
-    println!("[SURFACE] RESIZED: {} x {}", width, height);
+    if width <= 0 || height <= 0 {
+        return;
+    }
+
+    android_surface::resize_surface(
+        width as u32,
+        height as u32,
+    );
+
+    println!(
+        "[ENGINE] Surface ready: {}",
+        android_surface::is_surface_ready()
+    );
 }
 
 #[no_mangle]
@@ -43,5 +56,6 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
     _env: JNIEnv,
     _activity: JObject,
 ) {
-    println!("[SURFACE] DESTROYED");
+    android_surface::clear_surface();
+    println!("[ENGINE] Surface lifecycle ended");
 }
