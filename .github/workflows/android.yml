@@ -1,0 +1,39 @@
+name: Rust Android Native Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Build Android ARM64
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+
+      - name: Install Cargo NDK
+        run: cargo install cargo-ndk --locked
+
+      - name: Build Native Library
+        run: cargo ndk -t arm64-v8a build --release --lib
+
+      - name: Upload Android Library
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-engine-arm64
+          path: target/aarch64-linux-android/release/librust_android_engine.so
+          if-no-files-found: error
