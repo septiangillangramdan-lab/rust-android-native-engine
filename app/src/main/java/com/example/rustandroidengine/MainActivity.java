@@ -19,6 +19,7 @@ public class MainActivity extends Activity
 
     private native void nativeSurfaceCreated(Surface surface);
     private native void nativeSurfaceChanged(int width, int height);
+    private native boolean nativeSurfaceReady();
     private native void nativeSurfaceDestroyed();
 
     private TextView statusText;
@@ -33,15 +34,6 @@ public class MainActivity extends Activity
         surfaceView.getHolder().addCallback(this);
 
         statusText = new TextView(this);
-        statusText.setText(
-            "WARNET SIMULATOR\n\n" +
-            "ENGINE v0.2.2\n\n" +
-            "Android: RUNNING\n" +
-            "Rust JNI: CONNECTED\n" +
-            "Native Surface: WAITING\n\n" +
-            "GPU: NOT ENABLED"
-        );
-
         statusText.setTextSize(20);
         statusText.setTextColor(Color.WHITE);
         statusText.setGravity(Gravity.CENTER);
@@ -51,20 +43,24 @@ public class MainActivity extends Activity
         layout.addView(statusText);
 
         setContentView(layout);
+        updateStatus("WAITING");
+    }
+
+    private void updateStatus(String surfaceStatus) {
+        statusText.setText(
+            "WARNET SIMULATOR\n\n" +
+            "ENGINE v0.2.3\n\n" +
+            "Android: RUNNING\n" +
+            "Rust JNI: CONNECTED\n" +
+            "Native Surface: " + surfaceStatus +
+            "\n\nGPU: NOT ENABLED"
+        );
     }
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         nativeSurfaceCreated(holder.getSurface());
-
-        statusText.setText(
-            "WARNET SIMULATOR\n\n" +
-            "ENGINE v0.2.2\n\n" +
-            "Android: RUNNING\n" +
-            "Rust JNI: CONNECTED\n" +
-            "Native Surface: CREATED\n\n" +
-            "GPU: NOT ENABLED"
-        );
+        updateStatus("CREATED");
     }
 
     @Override
@@ -76,24 +72,18 @@ public class MainActivity extends Activity
     ) {
         nativeSurfaceChanged(width, height);
 
-        statusText.setText(
-            "WARNET SIMULATOR\n\n" +
-            "ENGINE v0.2.2\n\n" +
-            "Android: RUNNING\n" +
-            "Rust JNI: CONNECTED\n" +
-            "Native Surface: READY\n" +
-            "Resolution: " + width + " x " + height +
-            "\n\nGPU: NOT ENABLED"
+        boolean ready = nativeSurfaceReady();
+
+        updateStatus(
+            ready
+                ? "READY\nResolution: " + width + " x " + height
+                : "NOT READY"
         );
     }
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         nativeSurfaceDestroyed();
-
-        statusText.setText(
-            "WARNET SIMULATOR\n\n" +
-            "Native Surface: DESTROYED"
-        );
+        updateStatus("DESTROYED");
     }
 }
