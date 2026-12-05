@@ -1,27 +1,74 @@
+mod android_surface;
 mod engine;
+mod renderer;
 
-use jni::objects::JClass;
-use jni::sys::jstring;
+use jni::objects::JObject;
+use jni::sys::jint;
 use jni::JNIEnv;
+use ndk::native_window::NativeWindow;
 
 #[no_mangle]
-pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeMessage(
+pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSurfaceCreated(
     env: JNIEnv,
-    _class: JClass,
-) -> jstring {
-    let mut engine = engine::Engine::new();
+    _activity: JObject,
+    surface: JObject,
+) {
+    let window = unsafe {
+        NativeWindow::from_surface(
+            env.get_raw(),
+            surface.as_raw(),
+        )
+    };
 
-    engine.initialize();
+    match window {
+        Some(window) => {
+            android_surface::set_surface(window);
+            println!("[ANDROID] Surface received by Rust");
+        }
+        None => {
+            println!("[ANDROID] Failed to obtain NativeWindow");
+        }
+    }
+}
 
-    engine.update(0.016);
+#[no_mangle]
+pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSurfaceChanged(
+    _env: JNIEnv,
+    _activity: JObject,
+    width: jint,
+    height: jint,
+) {
+    if width <= 0 || height <= 0 {
+        return;
+    }
 
-    engine.render();
+    let width = width as u32;
+    let height = height as u32;
 
-    engine.shutdown();
+    android_surface::resize_surface(width, height);
 
-    let message = "Hello dari Rust Android Native Engine v0.1.0!";
+    if let Some(window) = android_surface::take_window() {
+        match renderer::initialize(window, width, height) {
+            Ok(()) => {
+                println!("[ENGINE] GPU renderer ready");
+            }
+            Err(error) => {
+                println!("[GPU ERROR] {}", error);
+            }
+        }
+    } else {
+        renderer::resize(width, height);
+    }
 
-    env.new_string(message)
-        .expect("Gagal membuat Java String")
-        .into_raw()
+    renderer::render();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSurfaceDestroyed(
+    _env: JNIEnv,
+    _activity: JObject,
+) {
+    renderer::shutdown();
+    android_surface::clear_surface();
+    println!("[ENGINE] Surface destroyed");
 }
