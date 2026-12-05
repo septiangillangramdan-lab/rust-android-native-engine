@@ -31,9 +31,35 @@ jobs:
       - name: Build Native Library
         run: cargo ndk -t arm64-v8a build --release --lib
 
-      - name: Upload Android Library
+      - name: Prepare Native Library
+        run: |
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/librust_android_engine.so app/src/main/jniLibs/arm64-v8a/
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Components
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: rust-android-engine-arm64
-          path: target/aarch64-linux-android/release/librust_android_engine.so
+          name: rust-android-engine-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
