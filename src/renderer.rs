@@ -53,7 +53,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
 
     var output: VertexOutput;
     output.position = vec4<f32>(
-        x1 * 1.8 / (depth * uniforms.aspect),
+        x1 * 1.8 * uniforms.aspect / depth,
         y2 * 1.8 / depth,
         (depth - 0.1) / 19.9,
         1.0
