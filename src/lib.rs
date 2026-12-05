@@ -101,3 +101,14 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
 
     println!("[ENGINE] Renderer shutdown");
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeRenderFrame(
+    _env: JNIEnv,
+    _activity: JObject,
+    angle: jni::sys::jfloat,
+) {
+    if let Err(error) = renderer::render(angle) {
+        println!("[RENDER ERROR] {}", error);
+    }
+}
