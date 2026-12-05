@@ -4,46 +4,96 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity
+        implements SurfaceHolder.Callback {
 
     static {
         System.loadLibrary("rust_android_engine");
     }
 
-    private native void nativeTest();
+    private native void nativeSurfaceCreated(Surface surface);
+    private native void nativeSurfaceChanged(int width, int height);
+    private native void nativeSurfaceDestroyed();
+
+    private TextView statusText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        TextView text = new TextView(this);
-        text.setText(
+        FrameLayout layout = new FrameLayout(this);
+
+        SurfaceView surfaceView = new SurfaceView(this);
+        surfaceView.getHolder().addCallback(this);
+
+        statusText = new TextView(this);
+        statusText.setText(
             "WARNET SIMULATOR\n\n" +
-            "RUST JNI TEST\n\n" +
+            "ENGINE v0.2.2\n\n" +
             "Android: RUNNING\n" +
-            "Rust Library: LOADED\n" +
-            "JNI: TESTING\n\n" +
-            "Waiting for Rust..."
+            "Rust JNI: CONNECTED\n" +
+            "Native Surface: WAITING\n\n" +
+            "GPU: NOT ENABLED"
         );
 
-        text.setTextSize(22);
-        text.setTextColor(Color.WHITE);
-        text.setGravity(Gravity.CENTER);
-        text.setBackgroundColor(Color.rgb(21, 25, 35));
+        statusText.setTextSize(20);
+        statusText.setTextColor(Color.WHITE);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setBackgroundColor(0xCC151923);
 
-        setContentView(text);
+        layout.addView(surfaceView);
+        layout.addView(statusText);
 
-        nativeTest();
+        setContentView(layout);
+    }
 
-        text.setText(
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        nativeSurfaceCreated(holder.getSurface());
+
+        statusText.setText(
             "WARNET SIMULATOR\n\n" +
-            "RUST JNI TEST\n\n" +
+            "ENGINE v0.2.2\n\n" +
             "Android: RUNNING\n" +
-            "Rust Library: LOADED\n" +
-            "JNI: SUCCESS\n\n" +
-            "Native function called!"
+            "Rust JNI: CONNECTED\n" +
+            "Native Surface: CREATED\n\n" +
+            "GPU: NOT ENABLED"
+        );
+    }
+
+    @Override
+    public void surfaceChanged(
+            SurfaceHolder holder,
+            int format,
+            int width,
+            int height
+    ) {
+        nativeSurfaceChanged(width, height);
+
+        statusText.setText(
+            "WARNET SIMULATOR\n\n" +
+            "ENGINE v0.2.2\n\n" +
+            "Android: RUNNING\n" +
+            "Rust JNI: CONNECTED\n" +
+            "Native Surface: READY\n" +
+            "Resolution: " + width + " x " + height +
+            "\n\nGPU: NOT ENABLED"
+        );
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        nativeSurfaceDestroyed();
+
+        statusText.setText(
+            "WARNET SIMULATOR\n\n" +
+            "Native Surface: DESTROYED"
         );
     }
 }
