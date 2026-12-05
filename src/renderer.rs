@@ -8,7 +8,7 @@ use raw_window_handle::{
 use std::ffi::c_void;
 use std::sync::{Mutex, OnceLock};
 
-struct GpuRenderer {
+pub struct GpuRenderer {
     // Surface harus dihancurkan sebelum window dan instance.
     surface: wgpu::Surface<'static>,
     window: NativeWindow,
@@ -28,68 +28,60 @@ pub fn initialize(
     window: NativeWindow,
     width: u32,
     height: u32,
-) -> Result<(), String> {
-    pollster::block_on(async_initialize(window, width, height))
-}
-
-async fn async_initialize(
-    window: NativeWindow,
-    width: u32,
-    height: u32,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if width == 0 || height == 0 {
         return Err("Invalid surface dimensions".into());
     }
 
-    println!("[GPU] Creating wgpu instance");
-
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = wgpu::Backends::VULKAN | wgpu::Backends::GL;
-
-    let instance = wgpu::Instance::new(descriptor);
-
-    let raw_window = AndroidNdkWindowHandle::new(
-        window.ptr().cast::<c_void>(),
+    let instance = wgpu::Instance::new(
+        wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        }
     );
 
-    let raw_display = AndroidDisplayHandle::new();
+    let display_handle = RawDisplayHandle::Android(AndroidDisplayHandle::new());
+
+    let window_handle = RawWindowHandle::AndroidNdk(
+        AndroidNdkWindowHandle::new(
+            window.ptr().cast::<c_void>()
+        )
+    );
 
     let surface = unsafe {
         instance.create_surface_unsafe(
             wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(
-                    RawDisplayHandle::Android(raw_display),
-                ),
-                raw_window_handle: RawWindowHandle::AndroidNdk(raw_window),
-            },
+                raw_display_handle: Some(display_handle),
+                raw_window_handle: window_handle,
+            }
         )
-    }
-    .map_err(|e| format!("Surface creation failed: {e}"))?;
+    }.map_err(|e| format!("Surface creation failed: {e}"))?;
 
-    println!("[GPU] Android surface created");
+    let adapter = pollster::block_on(
+        instance.request_adapter(
+            &wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                force_fallback_adapter: false,
+                compatible_surface: Some(&surface),
+                ..Default::default()
+            }
+        )
+    ).map_err(|e| format!("Adapter error: {e}"))?;
 
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::LowPower,
-            force_fallback_adapter: false,
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        })
-        .await
-        .map_err(|e| format!("GPU adapter unavailable: {e}"))?;
+    let info = adapter.get_info();
 
-    println!("[GPU] Adapter selected");
+    let (device, queue) = pollster::block_on(
+        adapter.request_device(
+            &wgpu::DeviceDescriptor::default()
+        )
+    ).map_err(|e| format!("Device error: {e}"))?;
 
-    let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor::default())
-        .await
-        .map_err(|e| format!("GPU device creation failed: {e}"))?;
-
-    println!("[GPU] Device ready");
-
-    let config = surface
+    let mut config = surface
         .get_default_config(&adapter, width, height)
-        .ok_or("No compatible surface configuration")?;
+        .ok_or("Surface configuration unavailable")?;
+
+    config.width = width;
+    config.height = height;
 
     surface.configure(&device, &config);
 
@@ -102,71 +94,51 @@ async fn async_initialize(
         config,
     };
 
-    let mut state = storage().lock().unwrap_or_else(|e| e.into_inner());
-    *state = Some(renderer);
+    {
+        let mut state = storage()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
 
-    println!("[GPU] Renderer initialized successfully");
-
-    Ok(())
-}
-
-pub fn resize(width: u32, height: u32) {
-    if width == 0 || height == 0 {
-        return;
+        *state = Some(renderer);
     }
 
-    let mut state = storage().lock().unwrap_or_else(|e| e.into_inner());
+    render()?;
 
-    if let Some(renderer) = state.as_mut() {
-        renderer.config.width = width;
-        renderer.config.height = height;
-
-        renderer.surface.configure(
-            &renderer.device,
-            &renderer.config,
-        );
-
-        println!("[GPU] Renderer resized: {} x {}", width, height);
-    }
+    Ok(format!(
+        "GPU RENDERING: SUCCESS\nGPU: {}\nBACKEND: {:?}\nFIRST FRAME: PRESENTED",
+        info.name,
+        info.backend
+    ))
 }
 
-pub fn render() {
-    let state = storage().lock().unwrap_or_else(|e| e.into_inner());
+pub fn render() -> Result<(), String> {
+    let state = storage()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
 
-    let Some(renderer) = state.as_ref() else {
-        return;
-    };
+    let renderer = state.as_ref()
+        .ok_or("Renderer not initialized")?;
 
     let output = match renderer.surface.get_current_texture() {
-        wgpu::CurrentSurfaceTexture::Success(frame)
-        | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-
-        wgpu::CurrentSurfaceTexture::Lost
-        | wgpu::CurrentSurfaceTexture::Outdated => {
-            renderer.surface.configure(
-                &renderer.device,
-                &renderer.config,
-            );
-            return;
-        }
-
-        _ => return,
+        wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+        wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+        other => return Err(format!("Surface unavailable: {other:?}")),
     };
 
     let view = output.texture.create_view(
-        &wgpu::TextureViewDescriptor::default(),
+        &wgpu::TextureViewDescriptor::default()
     );
 
     let mut encoder = renderer.device.create_command_encoder(
         &wgpu::CommandEncoderDescriptor {
-            label: Some("Warnet Simulator Frame"),
-        },
+            label: Some("Warnet First GPU Frame"),
+        }
     );
 
     {
         let _pass = encoder.begin_render_pass(
             &wgpu::RenderPassDescriptor {
-                label: Some("Main Render Pass"),
+                label: Some("First GPU Color Pass"),
                 color_attachments: &[Some(
                     wgpu::RenderPassColorAttachment {
                         view: &view,
@@ -175,30 +147,37 @@ pub fn render() {
                         ops: wgpu::Operations {
                             load: wgpu::LoadOp::Clear(
                                 wgpu::Color {
-                                    r: 0.055,
-                                    g: 0.075,
-                                    b: 0.12,
+                                    r: 0.08,
+                                    g: 0.18,
+                                    b: 0.32,
                                     a: 1.0,
-                                },
+                                }
                             ),
                             store: wgpu::StoreOp::Store,
                         },
-                    },
+                    }
                 )],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
-            },
+            }
         );
     }
 
-    renderer.queue.submit(Some(encoder.finish()));
-    drop(output);
+    renderer.queue.submit(
+        Some(encoder.finish())
+    );
+
+    renderer.queue.present(output);
+
+    Ok(())
 }
 
 pub fn shutdown() {
-    let mut state = storage().lock().unwrap_or_else(|e| e.into_inner());
+    let mut state = storage()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+
     *state = None;
-    println!("[GPU] Renderer shutdown");
 }

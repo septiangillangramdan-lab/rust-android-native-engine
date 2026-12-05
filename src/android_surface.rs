@@ -14,9 +14,7 @@ fn storage() -> &'static Mutex<Option<SurfaceState>> {
 }
 
 pub fn set_surface(window: NativeWindow) {
-    let mut state = storage()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let mut state = storage().lock().unwrap_or_else(|e| e.into_inner());
 
     *state = Some(SurfaceState {
         window,
@@ -24,44 +22,32 @@ pub fn set_surface(window: NativeWindow) {
         height: 0,
     });
 
-    println!("[SURFACE] NativeWindow stored");
+    println!("[ANDROID] Native Window connected");
+}
+
+pub fn take_window() -> Option<NativeWindow> {
+    let mut state = storage().lock().unwrap_or_else(|e| e.into_inner());
+    state.take().map(|surface| surface.window)
 }
 
 pub fn resize_surface(width: u32, height: u32) {
-    let mut state = storage()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let mut state = storage().lock().unwrap_or_else(|e| e.into_inner());
 
     if let Some(surface) = state.as_mut() {
         surface.width = width;
         surface.height = height;
-
-        println!(
-            "[SURFACE] Updated: {} x {}",
-            surface.width,
-            surface.height
-        );
-    } else {
-        println!("[SURFACE] Resize ignored: no active window");
     }
+
+    println!("[ANDROID] Surface: {} x {}", width, height);
 }
 
 pub fn clear_surface() {
-    let mut state = storage()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-
+    let mut state = storage().lock().unwrap_or_else(|e| e.into_inner());
     *state = None;
-
-    println!("[SURFACE] NativeWindow released");
+    println!("[ANDROID] Native Window disconnected");
 }
 
 pub fn is_surface_ready() -> bool {
-    let state = storage()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-
-    state.as_ref().is_some_and(|surface| {
-        surface.width > 0 && surface.height > 0
-    })
+    let state = storage().lock().unwrap_or_else(|e| e.into_inner());
+    state.is_some()
 }

@@ -20,11 +20,11 @@ public class MainActivity extends Activity
     private native void nativeSurfaceCreated(Surface surface);
     private native void nativeSurfaceChanged(int width, int height);
     private native boolean nativeSurfaceReady();
-    private native String nativeGpuProbe();
+    private native String nativeStartRenderer(int width, int height);
     private native void nativeSurfaceDestroyed();
 
     private TextView statusText;
-    private boolean gpuProbeStarted = false;
+    private boolean rendererStarted = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,7 +36,7 @@ public class MainActivity extends Activity
         surfaceView.getHolder().addCallback(this);
 
         statusText = new TextView(this);
-        statusText.setTextSize(19);
+        statusText.setTextSize(18);
         statusText.setTextColor(Color.WHITE);
         statusText.setGravity(Gravity.CENTER);
         statusText.setBackgroundColor(0xCC151923);
@@ -45,13 +45,14 @@ public class MainActivity extends Activity
         layout.addView(statusText);
 
         setContentView(layout);
-        showStatus("WAITING FOR SURFACE");
+
+        showStatus("WAITING FOR GPU");
     }
 
     private void showStatus(String message) {
         statusText.setText(
             "WARNET SIMULATOR\n\n" +
-            "ENGINE v0.2.4\n\n" +
+            "ENGINE v0.2.5\n\n" +
             "Android: RUNNING\n" +
             "Rust JNI: CONNECTED\n" +
             "Native Surface: READY\n\n" +
@@ -62,7 +63,7 @@ public class MainActivity extends Activity
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         nativeSurfaceCreated(holder.getSurface());
-        showStatus("GPU: WAITING");
+        showStatus("GPU: PREPARING");
     }
 
     @Override
@@ -74,12 +75,13 @@ public class MainActivity extends Activity
     ) {
         nativeSurfaceChanged(width, height);
 
-        if (nativeSurfaceReady() && !gpuProbeStarted) {
-            gpuProbeStarted = true;
-            showStatus("GPU: INITIALIZING...");
+        if (nativeSurfaceReady() && !rendererStarted) {
+            rendererStarted = true;
+
+            showStatus("GPU: INITIALIZING RENDERER");
 
             new Thread(() -> {
-                String result = nativeGpuProbe();
+                String result = nativeStartRenderer(width, height);
 
                 runOnUiThread(() -> {
                     showStatus(
@@ -93,6 +95,7 @@ public class MainActivity extends Activity
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         nativeSurfaceDestroyed();
+        rendererStarted = false;
         showStatus("SURFACE DESTROYED");
     }
 }

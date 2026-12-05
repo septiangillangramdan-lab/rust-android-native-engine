@@ -1,7 +1,8 @@
 mod android_surface;
+mod renderer;
 
 use jni::objects::JObject;
-use jni::sys::jstring;
+use jni::sys::{jint, jstring};
 use jni::JNIEnv;
 use ndk::native_window::NativeWindow;
 
@@ -12,12 +13,20 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
     surface: JObject,
 ) {
     let window = unsafe {
-        NativeWindow::from_surface(env.get_raw(), surface.as_raw())
+        NativeWindow::from_surface(
+            env.get_raw(),
+            surface.as_raw(),
+        )
     };
 
     match window {
-        Some(window) => android_surface::set_surface(window),
-        None => println!("[ENGINE] NativeWindow unavailable"),
+        Some(window) => {
+            android_surface::set_surface(window);
+            println!("[ANDROID] Native Surface connected");
+        }
+        None => {
+            println!("[ANDROID] NativeWindow unavailable");
+        }
     }
 }
 
@@ -25,11 +34,14 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
 pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSurfaceChanged(
     _env: JNIEnv,
     _activity: JObject,
-    width: i32,
-    height: i32,
+    width: jint,
+    height: jint,
 ) {
     if width > 0 && height > 0 {
-        android_surface::resize_surface(width as u32, height as u32);
+        android_surface::resize_surface(
+            width as u32,
+            height as u32,
+        );
     }
 }
 
@@ -42,49 +54,35 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeGpuProbe(
+pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeStartRenderer(
     mut env: JNIEnv,
     _activity: JObject,
+    width: jint,
+    height: jint,
 ) -> jstring {
-    println!("[GPU] Starting wgpu adapter probe");
-
-    let result = (|| -> Result<String, String> {
-        let instance = wgpu::Instance::new(
-            wgpu::InstanceDescriptor {
-                backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
-                ..wgpu::InstanceDescriptor::new_without_display_handle()
+    let result = if width <= 0 || height <= 0 {
+        Err("Invalid screen resolution".to_string())
+    } else {
+        match android_surface::take_window() {
+            Some(window) => {
+                renderer::initialize(
+                    window,
+                    width as u32,
+                    height as u32,
+                )
             }
-        );
-
-        let adapter = pollster::block_on(
-            instance.request_adapter(
-                &wgpu::RequestAdapterOptions::default()
-            )
-        ).map_err(|e| format!("Adapter error: {}", e))?;
-
-        let info = adapter.get_info();
-
-        println!("[GPU] Adapter: {}", info.name);
-        println!("[GPU] Backend: {:?}", info.backend);
-
-        let (_device, _queue) = pollster::block_on(
-            adapter.request_device(&wgpu::DeviceDescriptor::default())
-        ).map_err(|e| format!("Device error: {}", e))?;
-
-        println!("[GPU] Device successfully created");
-
-        Ok(format!(
-            "GPU DEVICE: READY\nGPU NAME: {}\nBACKEND: {:?}\nDEVICE: CREATED",
-            info.name,
-            info.backend
-        ))
-    })();
+            None => Err("NativeWindow not available".to_string()),
+        }
+    };
 
     let message = match result {
-        Ok(message) => message,
+        Ok(message) => {
+            println!("[ENGINE] {}", message);
+            message
+        }
         Err(error) => {
             println!("[GPU ERROR] {}", error);
-            format!("GPU INITIALIZATION FAILED\n{}", error)
+            format!("GPU RENDERING FAILED\n{}", error)
         }
     };
 
@@ -98,5 +96,8 @@ pub extern "system" fn Java_com_example_rustandroidengine_MainActivity_nativeSur
     _env: JNIEnv,
     _activity: JObject,
 ) {
+    renderer::shutdown();
     android_surface::clear_surface();
+
+    println!("[ENGINE] Renderer shutdown");
 }
