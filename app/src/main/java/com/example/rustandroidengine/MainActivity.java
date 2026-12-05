@@ -8,6 +8,12 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
 
+    static {
+        System.loadLibrary("rust_android_engine");
+    }
+
+    private native void nativeTest();
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -15,11 +21,11 @@ public class MainActivity extends Activity {
         TextView text = new TextView(this);
         text.setText(
             "WARNET SIMULATOR\n\n" +
-            "ANDROID TEST\n\n" +
-            "Activity: RUNNING\n" +
-            "GPU: DISABLED\n" +
-            "Rust JNI: DISABLED\n\n" +
-            "Android basic test successful."
+            "RUST JNI TEST\n\n" +
+            "Android: RUNNING\n" +
+            "Rust Library: LOADED\n" +
+            "JNI: TESTING\n\n" +
+            "Waiting for Rust..."
         );
 
         text.setTextSize(22);
@@ -28,5 +34,16 @@ public class MainActivity extends Activity {
         text.setBackgroundColor(Color.rgb(21, 25, 35));
 
         setContentView(text);
+
+        nativeTest();
+
+        text.setText(
+            "WARNET SIMULATOR\n\n" +
+            "RUST JNI TEST\n\n" +
+            "Android: RUNNING\n" +
+            "Rust Library: LOADED\n" +
+            "JNI: SUCCESS\n\n" +
+            "Native function called!"
+        );
     }
 }
